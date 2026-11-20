@@ -12,6 +12,8 @@ struct ReviewedURLRulesTests {
     }
 
     @Test(arguments: [
+        ("https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939?productPartGroupId=azpg1360&productBrandId=CFHH&productPositionId=30&productUniqueId=8163899276", "https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939"),
+        ("https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939?productBrandId=CFHH&vehicleId=42#reviews", "https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939?vehicleId=42#reviews"),
         ("https://www.facebook.com/share/p/123/?rdid=x&share_url=y&id=42", "https://www.facebook.com/share/p/123/?id=42"),
         ("https://www.instagram.com/p/ABC/?ig_rid=x&id=42", "https://www.instagram.com/p/ABC/?id=42"),
         ("https://www.reddit.com/r/swift/comments/abc/?ref=share&%24web_only=true&id=42", "https://www.reddit.com/r/swift/comments/abc/?id=42"),
@@ -26,6 +28,8 @@ struct ReviewedURLRulesTests {
 
     @Test(arguments: [
         "https://example.com/?rdid=x&share_url=y&ig_rid=z&ref=keep&$web_only=true&pi=a&dlsi=b&share_region=US&is=keep",
+        "https://www.autozone.com/search?productBrandId=CFHH",
+        "https://www.autozone.com.example.com/p/part/102939?productBrandId=CFHH",
         "https://facebook.com.example.com/?rdid=x&share_url=y",
         "https://notinstagram.com/?ig_rid=x",
         "https://spotify.com/track/abc?pi=x&dlsi=y",

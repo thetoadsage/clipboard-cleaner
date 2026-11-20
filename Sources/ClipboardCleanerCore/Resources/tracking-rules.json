@@ -2286,6 +2286,13 @@
       "exceptions": []
     },
     {
+      "id": "autozone-product-context",
+      "urlPattern": "^https?://(?:www\\.)?autozone\\.com(?::[0-9]+)?/p/[^/?#]+/[0-9]+/?(?=[?#]|$)",
+      "namePattern": "(?:productPartGroupId|productBrandId|productPositionId|productUniqueId)",
+      "action": "remove",
+      "exceptions": []
+    },
+    {
       "id": "apple-store-campaign",
       "urlPattern": "^https?://(?:www\\.)?apple\\.com(?::[0-9]+)?/(?:[a-z]{2}/)?(?:shop|today)(?:[/?#]|$)",
       "namePattern": "cid",

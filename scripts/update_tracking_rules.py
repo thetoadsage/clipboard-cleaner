@@ -80,6 +80,13 @@ LOCAL_PARAMETER_RULES = [{
     "action": "remove",
     "exceptions": [],
 }, {
+    # The AutoZone product path already identifies the SKU.
+    "id": "autozone-product-context",
+    "urlPattern": r"^https?://(?:www\.)?autozone\.com(?::[0-9]+)?/p/[^/?#]+/[0-9]+/?(?=[?#]|$)",
+    "namePattern": "(?:productPartGroupId|productBrandId|productPositionId|productUniqueId)",
+    "action": "remove",
+    "exceptions": [],
+}, {
     # Campaign identifiers observed in Apple shopping and Today links.
     "id": "apple-store-campaign",
     "urlPattern": r"^https?://(?:www\.)?apple\.com(?::[0-9]+)?/(?:[a-z]{2}/)?(?:shop|today)(?:[/?#]|$)",
