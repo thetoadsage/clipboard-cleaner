@@ -67,6 +67,12 @@ LOCAL_DOMAIN_ADDITIONS = {
 # Reviewed navigation context, scoped by URL and (where needed) value.
 # These local rules are independent of the uAssets snapshot.
 LOCAL_PARAMETER_RULES = [{
+    "id": "indeed-viewjob-attribution",
+    "urlPattern": r"^https?://(?:[a-z0-9-]+\.)*indeed\.com(?::[0-9]+)?/viewjob(?:[?#]|$)",
+    "namePattern": "(?:xpse|xfps|xkcb)",
+    "action": "remove",
+    "exceptions": [],
+}, {
     "id": "apple-product-fnode",
     "urlPattern": r"^https?://(?:[a-z0-9-]+\.)*apple\.com(?::[0-9]+)?/(?:[a-z]{2}/)?shop/product/[^/?#]+",
     "namePattern": "fnode",

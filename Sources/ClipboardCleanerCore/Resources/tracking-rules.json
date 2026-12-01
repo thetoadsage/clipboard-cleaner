@@ -2271,6 +2271,13 @@
       "exceptions": []
     },
     {
+      "id": "indeed-viewjob-attribution",
+      "urlPattern": "^https?://(?:[a-z0-9-]+\\.)*indeed\\.com(?::[0-9]+)?/viewjob(?:[?#]|$)",
+      "namePattern": "(?:xpse|xfps|xkcb)",
+      "action": "remove",
+      "exceptions": []
+    },
+    {
       "id": "apple-product-fnode",
       "urlPattern": "^https?://(?:[a-z0-9-]+\\.)*apple\\.com(?::[0-9]+)?/(?:[a-z]{2}/)?shop/product/[^/?#]+",
       "namePattern": "fnode",

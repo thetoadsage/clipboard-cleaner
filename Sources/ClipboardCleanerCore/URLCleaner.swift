@@ -63,6 +63,17 @@ public enum URLCleaner {
         // or multiple links as a single URL. Leave the original selection
         // unchanged when there is no tracking/wrapper/canonical cleanup.
         let candidate = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A copied Markdown link can display the same URL as its destination.
+        if candidate.hasPrefix("["), candidate.hasSuffix(")"),
+           let separator = candidate.range(of: "](") {
+            let label = candidate[candidate.index(after: candidate.startIndex)..<separator.lowerBound]
+            let destination = candidate[separator.upperBound..<candidate.index(before: candidate.endIndex)]
+                .replacingOccurrences(of: #"\&"#, with: "&")
+            if label == destination, destination.rangeOfCharacter(from: .whitespacesAndNewlines) == nil {
+                let result = cleanURLWithDetails(destination)
+                if result.cleaned != destination { return result }
+            }
+        }
         if candidate != input,
            candidate.rangeOfCharacter(from: .whitespacesAndNewlines) != nil {
             return CleaningResult(cleaned: input, parametersRemoved: 0)

@@ -3,6 +3,22 @@ import Testing
 @testable import ClipboardCleanerCore
 
 struct ReviewedURLRulesTests {
+    @Test
+    func cleansIndeedJobShareLink() {
+        let url = "https://www.indeed.com/viewjob?jk=1a0ac93b4ee85196&from=mcp-openai-jobsearch&jrtk=5-cmh1-0-1k7qb8j1mm8dr800-1a0ac93b4ee85196&xpse=SoCB67I2bZSzszS4iJ0LbzkdCdPP&xfps=9e3a84a4-d266-4d70-b6b8-e340b005ee2d&xkcb=SoCl67M2c6etvw0FZx0JbzkdCdPP"
+        let escaped = url.replacingOccurrences(of: "&", with: #"\&"#)
+        let cleaned = "https://www.indeed.com/viewjob?jk=1a0ac93b4ee85196"
+        for input in [url, "[\(url)](\(escaped))"] {
+            let result = URLCleaner.cleanWithDetails(input)
+            #expect(result.cleaned == cleaned)
+            #expect(result.parametersRemoved == 5)
+        }
+        let labeledLink = "[View job](\(escaped))"
+        #expect(URLCleaner.clean(labeledLink) == labeledLink)
+        let unrelated = "https://www.indeed.com/jobs?xpse=x&xfps=y&xkcb=z"
+        #expect(URLCleaner.clean(unrelated) == unrelated)
+    }
+
     @Test(arguments: ["gad_source", "gad_campaignid", "ttclid", "pjclid", "tgclid", "cjevent", "hsa_acc", "hsa_cam", "bsft_uid"])
     func removesReviewedGlobalIdentifiers(name: String) {
         let result = URLCleaner.cleanWithDetails("https://example.com/article?id=42&\(name)=tracking#section")
@@ -12,6 +28,8 @@ struct ReviewedURLRulesTests {
     }
 
     @Test(arguments: [
+        ("https://example.com/article?id=42&utm_source=chatgpt.com&utm_medium=referral#section", "https://example.com/article?id=42#section"),
+        ("https://github.com/owner/repo?utm_source=chatgpt.com&tab=readme-ov-file", "https://github.com/owner/repo?tab=readme-ov-file"),
         ("https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939?productPartGroupId=azpg1360&productBrandId=CFHH&productPositionId=30&productUniqueId=8163899276", "https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939"),
         ("https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939?productBrandId=CFHH&vehicleId=42#reviews", "https://www.autozone.com/p/duralast-disc-brake-caliper-pin-kit-h15955/102939?vehicleId=42#reviews"),
         ("https://www.facebook.com/share/p/123/?rdid=x&share_url=y&id=42", "https://www.facebook.com/share/p/123/?id=42"),
