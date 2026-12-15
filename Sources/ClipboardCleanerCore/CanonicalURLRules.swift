@@ -116,6 +116,7 @@ enum CanonicalURLRules {
             var components = URLComponents()
             components.scheme = url.scheme
             components.host = url.host
+            components.port = url.port
             components.path = rule.canonicalPath(String(path[idRange]))
             return components.string
         }

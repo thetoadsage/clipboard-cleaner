@@ -48,7 +48,7 @@ final class MenuBarIconFlashController {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let statisticsStore = StatisticsStore()
-    private let historyStore = HistoryStore()
+    let historyStore = HistoryStore()
     private lazy var monitor = ClipboardMonitor(statisticsStore: statisticsStore, historyStore: historyStore)
     private lazy var iconFlashController = MenuBarIconFlashController { [weak self] symbolName in
         self?.setStatusItemIcon(symbolName)
@@ -61,6 +61,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var launchAtLoginMenuItem: NSMenuItem?
     private var historyMenuItem: NSMenuItem!
     private var keepHistoryMenuItem: NSMenuItem!
+    private var checkForUpdatesMenuItem: NSMenuItem!
+    private var updateCheckTask: Task<Void, Never>?
 
     private let monitoringEnabledKey = "MonitoringEnabled"
 
@@ -116,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        updateCheckTask?.cancel()
         monitor.stop()
     }
 
@@ -200,6 +203,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(resetStatisticsItem)
 
         menu.addItem(.separator())
+
+        checkForUpdatesMenuItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(checkForUpdates),
+            keyEquivalent: ""
+        )
+        checkForUpdatesMenuItem.target = self
+        menu.addItem(checkForUpdatesMenuItem)
 
         let quitItem = NSMenuItem(
             title: "Quit Clipboard Cleaner",
@@ -286,8 +297,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// `HistoryStore.isEnabled`'s `didSet`); turning it back on starts
     /// recording fresh without restoring what was discarded.
     @objc private func toggleKeepHistory() {
-        historyStore.isEnabled.toggle()
+        setHistoryEnabled(!historyStore.isEnabled)
         historyEnabled = historyStore.isEnabled
+    }
+
+    func setHistoryEnabled(_ enabled: Bool) {
+        historyStore.isEnabled = enabled
+        rebuildHistorySubmenu()
         keepHistoryMenuItem.state = historyStore.isEnabled ? .on : .off
     }
 
@@ -342,8 +358,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.addButton(withTitle: "Cancel")
 
         if alert.runModal() == .alertFirstButtonReturn {
-            historyStore.clear()
+            clearConfirmedHistory()
         }
+    }
+
+    func clearConfirmedHistory() {
+        historyStore.clear()
+        rebuildHistorySubmenu()
     }
 
     @objc private func toggleShowStatistics() {
@@ -365,5 +386,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func quit() {
         NSApp.terminate(nil)
+    }
+
+    @objc private func checkForUpdates() {
+        guard updateCheckTask == nil else { return }
+        checkForUpdatesMenuItem.title = "Checking for Updates…"
+        checkForUpdatesMenuItem.action = nil
+        checkForUpdatesMenuItem.isEnabled = false
+
+        updateCheckTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                checkForUpdatesMenuItem.title = "Check for Updates…"
+                checkForUpdatesMenuItem.action = #selector(checkForUpdates)
+                checkForUpdatesMenuItem.isEnabled = true
+                updateCheckTask = nil
+            }
+
+            do {
+                let result = try await UpdateChecker().check(
+                    installedVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+                )
+                guard !Task.isCancelled else { return }
+                let alert = NSAlert()
+                if result.updateAvailable {
+                    alert.messageText = "Clipboard Cleaner \(result.latestVersion.description) Is Available"
+                    alert.informativeText = "You’re running version \(result.installedVersion.description). Open the GitHub release page to download and install the update."
+                    alert.addButton(withTitle: "Open Release Page")
+                    alert.addButton(withTitle: "Later")
+                } else {
+                    alert.messageText = "You’re Up to Date"
+                    alert.informativeText = "You’re running version \(result.installedVersion.description). The latest published release is \(result.latestVersion.description)."
+                    alert.addButton(withTitle: "OK")
+                }
+                NSApp.activate(ignoringOtherApps: true)
+                if alert.runModal() == .alertFirstButtonReturn && result.updateAvailable {
+                    NSWorkspace.shared.open(result.releaseURL)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t Check for Updates"
+                alert.informativeText = error.localizedDescription
+                alert.alertStyle = .warning
+                alert.addButton(withTitle: "OK")
+                alert.addButton(withTitle: "Open Releases")
+                NSApp.activate(ignoringOtherApps: true)
+                if alert.runModal() == .alertSecondButtonReturn {
+                    NSWorkspace.shared.open(UpdateChecker.latestReleaseURL)
+                }
+            }
+        }
     }
 }

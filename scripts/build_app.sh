@@ -100,6 +100,8 @@ cat > "$ENTITLEMENTS_PATH" <<ENTITLEMENTS
 <dict>
     <key>com.apple.security.app-sandbox</key>
     <true/>
+    <key>com.apple.security.network.client</key>
+    <true/>
 </dict>
 </plist>
 ENTITLEMENTS
@@ -109,7 +111,7 @@ ENTITLEMENTS
 # metadata. They are not application data and must not enter the bundle.
 xattr -cr "$APP_DIR"
 
-echo "Codesigning (ad hoc, sandboxed -- no network, no filesystem access outside the app's own container)..."
+echo "Codesigning (ad hoc, sandboxed -- outgoing network for manual update checks)..."
 codesign --force --sign - --entitlements "$ENTITLEMENTS_PATH" "$APP_DIR"
 # The workspace's file-provider layer may attach Finder metadata as soon as
 # the .app becomes recognizable. Removing xattrs does not alter signed file

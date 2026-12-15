@@ -2,9 +2,9 @@
 
 A native macOS menu-bar app that automatically cleans copied links. Removes
 tracking parameters, unwraps supported redirects, and shortens selected product
-links. Everything runs locally.
+links. Link cleaning runs entirely locally.
 
-**[Download v1.0.7](https://github.com/thetoadsage/clipboard-cleaner/releases/tag/v1.0.7)** · macOS 12 or later
+**[Download v1.0.8](https://github.com/thetoadsage/clipboard-cleaner/releases/tag/v1.0.8)** · macOS 12 or later
 
 ## Install
 
@@ -53,18 +53,27 @@ Copies marked concealed or transient, and file promises, are also skipped.
 
 Copy a link normally; the app cleans it on the clipboard. From the menu:
 
-- **Clean Current Clipboard** runs once, even when monitoring is off. A changed
-  link is replaced with plain text.
+- **Clean Current Clipboard** runs once, even when monitoring is off. It skips
+  multi-item copies and replaces rich text with plain text. Both manual and
+  automatic cleaning preserve a matching native URL and skip copies where
+  the URL and displayed text disagree.
 - **Settings** controls monitoring, optional History, statistics visibility,
   and **Launch at Login** on macOS 13 or later.
 - **History** shows recent cleaned links when **Keep History** is enabled.
+- **Check for Updates…** checks the latest published GitHub release when clicked.
+  If a newer version is available, you can open its release page to download and
+  install it. There are no automatic checks or automatic installations.
 
 ## Privacy
 
-- No network requests or clipboard-content logging.
+- Link cleaning makes no network requests and does not log clipboard content.
+- Manual update checks contact GitHub for public release information. No copied
+  links, history, or cleaning statistics are sent. GitHub receives normal
+  connection information, including your IP address.
 - Optional History is off by default, stays in memory, and clears on quit.
 - Only preferences and aggregate cleaning counters are saved to disk.
-- Built app bundles use App Sandbox without network entitlements.
+- Built app bundles use App Sandbox with outgoing network access for manual
+  update checks.
 
 ## Development
 

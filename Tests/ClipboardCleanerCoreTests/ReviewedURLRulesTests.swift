@@ -3,6 +3,11 @@ import Testing
 @testable import ClipboardCleanerCore
 
 struct ReviewedURLRulesTests {
+    @Test func canonicalProductKeepsExplicitPort() {
+        let url = "https://www.amazon.com:8443/product/dp/B012345678?utm_source=x"
+        #expect(URLCleaner.clean(url) == "https://www.amazon.com:8443/dp/B012345678")
+    }
+
     @Test
     func cleansIndeedJobShareLink() {
         let url = "https://www.indeed.com/viewjob?jk=1a0ac93b4ee85196&from=mcp-openai-jobsearch&jrtk=5-cmh1-0-1k7qb8j1mm8dr800-1a0ac93b4ee85196&xpse=SoCB67I2bZSzszS4iJ0LbzkdCdPP&xfps=9e3a84a4-d266-4d70-b6b8-e340b005ee2d&xkcb=SoCl67M2c6etvw0FZx0JbzkdCdPP"

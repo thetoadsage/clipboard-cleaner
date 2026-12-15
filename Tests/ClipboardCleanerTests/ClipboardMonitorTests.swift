@@ -11,12 +11,12 @@ private final class MockPasteboard: ClipboardPasteboard {
     var numberOfItems = 1
     var types: [NSPasteboard.PasteboardType]? = [.string]
     var text: String?
-    var setStringResult = true
+    var writeResult = true
     var onStringRead: (() -> Void)?
 
     private(set) var stringReadCount = 0
     private(set) var clearCount = 0
-    private(set) var setStringCount = 0
+    private(set) var writeCount = 0
 
     func string(forType dataType: NSPasteboard.PasteboardType) -> String? {
         stringReadCount += 1
@@ -33,11 +33,11 @@ private final class MockPasteboard: ClipboardPasteboard {
         return changeCount
     }
 
-    func setString(_ string: String, forType dataType: NSPasteboard.PasteboardType) -> Bool {
-        setStringCount += 1
-        guard setStringResult else { return false }
-        text = string
-        types = [.string]
+    func writeItem(_ item: NSPasteboardItem) -> Bool {
+        writeCount += 1
+        guard writeResult else { return false }
+        text = item.string(forType: .string)
+        types = item.types
         numberOfItems = 1
         changeCount += 1
         return true
@@ -183,14 +183,14 @@ struct ClipboardMonitorTests {
         let (store, suite) = makeStore()
         defer { removeSuite(suite) }
         let monitor = ClipboardMonitor(pasteboard: pasteboard, statisticsStore: store)
-        pasteboard.setStringResult = false
+        pasteboard.writeResult = false
         pasteboard.simulateExternalWrite("https://example.com/?utm_source=test")
 
         monitor.pollPasteboard()
         monitor.pollPasteboard()
 
         #expect(pasteboard.clearCount == 1)
-        #expect(pasteboard.setStringCount == 1)
+        #expect(pasteboard.writeCount == 1)
         #expect(store.linksCleaned == 0)
         #expect(store.parametersRemoved == 0)
     }
@@ -206,7 +206,7 @@ struct ClipboardMonitorTests {
         monitor.pollPasteboard()
 
         #expect(pasteboard.clearCount == 0)
-        #expect(pasteboard.setStringCount == 0)
+        #expect(pasteboard.writeCount == 0)
         #expect(store.linksCleaned == 0)
     }
 
@@ -221,7 +221,7 @@ struct ClipboardMonitorTests {
         monitor.pollPasteboard()
 
         #expect(pasteboard.stringReadCount == 1)
-        #expect(pasteboard.setStringCount == 1)
+        #expect(pasteboard.writeCount == 1)
         #expect(store.linksCleaned == 1)
     }
 
@@ -236,7 +236,7 @@ struct ClipboardMonitorTests {
         monitor.pollPasteboard()
 
         #expect(pasteboard.stringReadCount == 0)
-        #expect(pasteboard.setStringCount == 0)
+        #expect(pasteboard.writeCount == 0)
         #expect(store.linksCleaned == 0)
     }
 
@@ -253,7 +253,7 @@ struct ClipboardMonitorTests {
         monitor.pollPasteboard()
 
         #expect(pasteboard.clearCount == 0)
-        #expect(pasteboard.setStringCount == 0)
+        #expect(pasteboard.writeCount == 0)
         #expect(pasteboard.text == "https://example.com/?utm_source=test")
         #expect(store.linksCleaned == 0)
     }
@@ -287,7 +287,7 @@ struct ClipboardMonitorTests {
         monitor.pollPasteboard()
 
         #expect(pasteboard.text == "https://www.amazon.com/dp/B0FH96SJCK")
-        #expect(pasteboard.setStringCount == 1)
+        #expect(pasteboard.writeCount == 1)
         #expect(store.linksCleaned == 1)
     }
 
@@ -337,7 +337,7 @@ struct ClipboardMonitorTests {
         "com.apple.NSFilePromiseItemMetaData",
         "Apple files promise pasteboard type",
     ], [false, true])
-    func automaticCleaningSkipsProtectedCopiesBeforeReadingText(marker: String, includesHTML: Bool) {
+    func automaticAndManualCleaningSkipProtectedCopiesBeforeReadingText(marker: String, includesHTML: Bool) {
         let pasteboard = MockPasteboard()
         let (store, suite) = makeStore()
         defer { removeSuite(suite) }
@@ -354,9 +354,10 @@ struct ClipboardMonitorTests {
         monitor.pollPasteboard()
         monitor.pollPasteboard()
 
+        #expect(!monitor.cleanCurrentClipboard())
         #expect(pasteboard.stringReadCount == 0)
         #expect(pasteboard.clearCount == 0)
-        #expect(pasteboard.setStringCount == 0)
+        #expect(pasteboard.writeCount == 0)
         #expect(pasteboard.text == original)
         #expect(pasteboard.types == types)
         #expect(store.linksCleaned == 0)
@@ -365,7 +366,33 @@ struct ClipboardMonitorTests {
         #expect(notifications == 0)
     }
 
-    @Test func automaticCleaningSkipsMultipleItems() {
+    @Test(arguments: [true, false], [true, false])
+    func nativeURLAndTextStayInSync(manual: Bool, matching: Bool) throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let (store, suite) = makeStore()
+        defer { removeSuite(suite) }
+        let monitor = ClipboardMonitor(pasteboard: board, statisticsStore: store)
+        let original = "https://example.com/?utm_source=test"
+        let destination = matching ? original : "https://other.example/"
+        let cleaned = "https://example.com/"
+        board.clearContents()
+        try #require(board.setString(original, forType: .string))
+        try #require(board.setString(destination, forType: .URL))
+        let before = board.changeCount
+        if manual {
+            #expect(monitor.cleanCurrentClipboard() == matching)
+        } else {
+            monitor.pollPasteboard()
+        }
+        if !matching { #expect(board.changeCount == before) }
+        #expect(board.numberOfItems == 1)
+        #expect(board.string(forType: .string) == (matching ? cleaned : original))
+        #expect(board.string(forType: .URL) == (matching ? cleaned : destination))
+        #expect(store.linksCleaned == (matching ? 1 : 0))
+    }
+
+    @Test func automaticAndManualCleaningSkipMultipleItems() {
         let pasteboard = MockPasteboard()
         let (store, suite) = makeStore()
         defer { removeSuite(suite) }
@@ -377,8 +404,11 @@ struct ClipboardMonitorTests {
 
         monitor.pollPasteboard()
 
+        #expect(!monitor.cleanCurrentClipboard())
+        #expect(pasteboard.stringReadCount == 0)
+        #expect(pasteboard.numberOfItems == 2)
         #expect(pasteboard.clearCount == 0)
-        #expect(pasteboard.setStringCount == 0)
+        #expect(pasteboard.writeCount == 0)
         #expect(store.linksCleaned == 0)
     }
 
@@ -493,7 +523,7 @@ struct ClipboardMonitorTests {
         let history = HistoryStore()
         history.isEnabled = true
         let monitor = ClipboardMonitor(pasteboard: pasteboard, statisticsStore: store, historyStore: history)
-        pasteboard.setStringResult = false
+        pasteboard.writeResult = false
         pasteboard.simulateExternalWrite("https://example.com/?utm_source=test")
 
         monitor.pollPasteboard()
@@ -612,7 +642,7 @@ struct ClipboardMonitorTests {
         let monitor = ClipboardMonitor(pasteboard: pasteboard, statisticsStore: store)
         var callCount = 0
         monitor.onLinkCleaned = { callCount += 1 }
-        pasteboard.setStringResult = false
+        pasteboard.writeResult = false
         pasteboard.simulateExternalWrite("https://example.com/?utm_source=test")
 
         monitor.pollPasteboard()

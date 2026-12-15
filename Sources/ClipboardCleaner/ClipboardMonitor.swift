@@ -8,10 +8,12 @@ protocol ClipboardPasteboard: AnyObject {
     var types: [NSPasteboard.PasteboardType]? { get }
     func string(forType dataType: NSPasteboard.PasteboardType) -> String?
     func clearContents() -> Int
-    func setString(_ string: String, forType dataType: NSPasteboard.PasteboardType) -> Bool
+    func writeItem(_ item: NSPasteboardItem) -> Bool
 }
 
 extension NSPasteboard: ClipboardPasteboard {
+    func writeItem(_ item: NSPasteboardItem) -> Bool { writeObjects([item]) }
+
     /// `NSPasteboard` exposes its item collection rather than a standalone
     /// count. Keep the adapter's count consistent with the current snapshot.
     var numberOfItems: Int { pasteboardItems?.count ?? 0 }
@@ -118,6 +120,46 @@ final class ClipboardMonitor {
         timer = nil
     }
 
+    private static let safeURLTypes: Set<NSPasteboard.PasteboardType> = [
+        .string,
+        .URL,
+        NSPasteboard.PasteboardType("NSStringPboardType"),
+        NSPasteboard.PasteboardType("NSUnicodePboardType"),
+        NSPasteboard.PasteboardType("public.utf16-plain-text"),
+        NSPasteboard.PasteboardType("public.utf16-external-plain-text"),
+        NSPasteboard.PasteboardType("public.url-name"),
+        // macOS advertises these aliases alongside public.url, including
+        // when a copied URL also has an HTML representation.
+        NSPasteboard.PasteboardType("CorePasteboardFlavorType 0x75726C20"),
+        NSPasteboard.PasteboardType("dyn.ah62d4rv4gu8yc6durvwwaznwmuuha2pxsvw0e55bsmwca7d3sbwu"),
+        NSPasteboard.PasteboardType("Apple URL pasteboard type"),
+    ]
+    private static let contentBearingTypes: Set<NSPasteboard.PasteboardType> = [
+        .html,
+        NSPasteboard.PasteboardType("Apple HTML pasteboard type"),
+        .rtf,
+        .rtfd,
+        .tiff,
+        .png,
+        .pdf,
+        .fileURL,
+        .multipleTextSelection,
+        NSPasteboard.PasteboardType("NSFilenamesPboardType"),
+    ]
+    // These copies have special ownership or privacy semantics. Reject
+    // them before requesting text, even if they also advertise public.url.
+    private static let protectedTypes: Set<NSPasteboard.PasteboardType> = [
+        NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
+        NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),
+        NSPasteboard.PasteboardType("com.apple.NSFilePromiseItemMetaData"),
+        NSPasteboard.PasteboardType("Apple files promise pasteboard type"),
+    ]
+    private static let htmlTypes: Set<NSPasteboard.PasteboardType> = [.html, NSPasteboard.PasteboardType("Apple HTML pasteboard type")]
+    private static let chromiumMetadata: Set<NSPasteboard.PasteboardType> = [
+        NSPasteboard.PasteboardType("org.chromium.internal.source-rfh-token"),
+        NSPasteboard.PasteboardType("org.chromium.source-url"),
+    ]
+
     func pollPasteboard() {
         guard isEnabled else { return }
         guard pasteboard.changeCount != lastChangeCount else { return }
@@ -137,54 +179,15 @@ final class ClipboardMonitor {
         // below, preserving its formatting and updating its destination.
         // Multiple items are always skipped because they cannot be safely
         // rewritten after clearContents().
-        let safeURLTypes: Set<NSPasteboard.PasteboardType> = [
-            .string,
-            .URL,
-            NSPasteboard.PasteboardType("NSStringPboardType"),
-            NSPasteboard.PasteboardType("NSUnicodePboardType"),
-            NSPasteboard.PasteboardType("public.utf16-plain-text"),
-            NSPasteboard.PasteboardType("public.utf16-external-plain-text"),
-            NSPasteboard.PasteboardType("public.url-name"),
-            // macOS advertises these aliases alongside public.url, including
-            // when a copied URL also has an HTML representation.
-            NSPasteboard.PasteboardType("CorePasteboardFlavorType 0x75726C20"),
-            NSPasteboard.PasteboardType("dyn.ah62d4rv4gu8yc6durvwwaznwmuuha2pxsvw0e55bsmwca7d3sbwu"),
-            NSPasteboard.PasteboardType("Apple URL pasteboard type"),
-        ]
-        let contentBearingTypes: Set<NSPasteboard.PasteboardType> = [
-            .html,
-            NSPasteboard.PasteboardType("Apple HTML pasteboard type"),
-            .rtf,
-            .rtfd,
-            .tiff,
-            .png,
-            .pdf,
-            .fileURL,
-            .multipleTextSelection,
-            NSPasteboard.PasteboardType("NSFilenamesPboardType"),
-        ]
-        // These copies have special ownership or privacy semantics. Reject
-        // them before requesting text, even if they also advertise public.url.
-        let protectedTypes: Set<NSPasteboard.PasteboardType> = [
-            NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
-            NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),
-            NSPasteboard.PasteboardType("com.apple.NSFilePromiseItemMetaData"),
-            NSPasteboard.PasteboardType("Apple files promise pasteboard type"),
-        ]
         guard pasteboard.numberOfItems == 1,
               let types = pasteboard.types,
               !types.isEmpty,
               types.contains(.string),
-              protectedTypes.isDisjoint(with: types) else { return }
-        let isPlainTextOnly = types.allSatisfy({ safeURLTypes.contains($0) })
-        let isURLWithMetadata = types.contains(.URL) && types.allSatisfy({ !contentBearingTypes.contains($0) })
-        let htmlTypes: Set<NSPasteboard.PasteboardType> = [.html, NSPasteboard.PasteboardType("Apple HTML pasteboard type")]
-        let chromiumMetadata: Set<NSPasteboard.PasteboardType> = [
-            NSPasteboard.PasteboardType("org.chromium.internal.source-rfh-token"),
-            NSPasteboard.PasteboardType("org.chromium.source-url"),
-        ]
-        let isHTMLURLCandidate = types.contains(where: { htmlTypes.contains($0) })
-            && types.allSatisfy { safeURLTypes.contains($0) || htmlTypes.contains($0) || chromiumMetadata.contains($0) }
+              Self.protectedTypes.isDisjoint(with: types) else { return }
+        let isPlainTextOnly = types.allSatisfy({ Self.safeURLTypes.contains($0) })
+        let isURLWithMetadata = types.contains(.URL) && types.allSatisfy({ !Self.contentBearingTypes.contains($0) })
+        let isHTMLURLCandidate = types.contains(where: { Self.htmlTypes.contains($0) })
+            && types.allSatisfy { Self.safeURLTypes.contains($0) || Self.htmlTypes.contains($0) || Self.chromiumMetadata.contains($0) }
         guard isPlainTextOnly || isURLWithMetadata || isHTMLURLCandidate else { return }
         guard let text = pasteboard.string(forType: .string) else { return }
 
@@ -196,7 +199,7 @@ final class ClipboardMonitor {
             // Only a single displayed URL with the same anchor destination
             // may be rewritten. Preserve the HTML styling and keep every
             // advertised HTML representation in sync with the plain text.
-            for type in types where htmlTypes.contains(type) {
+            for type in types where Self.htmlTypes.contains(type) {
                 guard let html = pasteboard.string(forType: type),
                     let cleanedHTML = URLOnlyHTML.clean(
                         html,
@@ -204,12 +207,14 @@ final class ClipboardMonitor {
                         cleaned: result.cleaned
                     )
                 else { return }
-                extraRepresentations[type] = cleanedHTML
+                // AppKit exposes the legacy HTML alias from the public HTML type.
+                // A single item cannot preserve conflicting versions.
+                if let existing = extraRepresentations[.html], existing != cleanedHTML { return }
+                extraRepresentations[.html] = cleanedHTML
             }
-            if types.contains(.URL) { extraRepresentations[.URL] = result.cleaned }
         }
 
-        if writeToPasteboard(result.cleaned, ifStillAt: observedChangeCount, extraRepresentations: extraRepresentations) {
+        if writeToPasteboard(result.cleaned, original: text, types: types, ifStillAt: observedChangeCount, extraRepresentations: extraRepresentations) {
             statisticsStore.recordCleanedLink(parametersRemoved: result.parametersRemoved)
             historyStore.record(original: text, cleaned: result.cleaned)
             onLinkCleaned?()
@@ -221,11 +226,14 @@ final class ClipboardMonitor {
     @discardableResult
     func cleanCurrentClipboard() -> Bool {
         let observedChangeCount = pasteboard.changeCount
-        guard let text = pasteboard.string(forType: .string) else { return false }
+        guard pasteboard.numberOfItems == 1,
+              let types = pasteboard.types, types.contains(.string),
+              Self.protectedTypes.isDisjoint(with: types),
+              let text = pasteboard.string(forType: .string) else { return false }
         let result = URLCleaner.cleanWithDetails(text)
         guard result.cleaned != text else { return false }
 
-        let wrote = writeToPasteboard(result.cleaned, ifStillAt: observedChangeCount)
+        let wrote = writeToPasteboard(result.cleaned, original: text, types: types, ifStillAt: observedChangeCount)
         if wrote {
             statisticsStore.recordCleanedLink(parametersRemoved: result.parametersRemoved)
             historyStore.record(original: text, cleaned: result.cleaned)
@@ -236,24 +244,25 @@ final class ClipboardMonitor {
 
     @discardableResult
     private func writeToPasteboard(
-        _ string: String, ifStillAt expectedChangeCount: Int,
+        _ string: String, original: String, types: [NSPasteboard.PasteboardType],
+        ifStillAt expectedChangeCount: Int,
         extraRepresentations: [NSPasteboard.PasteboardType: String] = [:]
     ) -> Bool {
-        guard pasteboard.changeCount == expectedChangeCount else {
-            // Something else wrote to the pasteboard between our read and
-            // this write -- don't overwrite it with a cleaned version of
-            // content that's no longer current.
-            return false
+        // Prepare every representation before clearing the previous copy.
+        let item = NSPasteboardItem()
+        guard item.setString(string, forType: .string) else { return false }
+        // Keep native URL consumers in sync without changing an unrelated destination.
+        if types.contains(.URL) {
+            guard let url = pasteboard.string(forType: .URL),
+                  url.trimmingCharacters(in: .whitespacesAndNewlines) == original.trimmingCharacters(in: .whitespacesAndNewlines),
+                  item.setString(string, forType: .URL) else { return false }
         }
-
+        for (type, representation) in extraRepresentations {
+            guard item.setString(representation, forType: type) else { return false }
+        }
+        guard pasteboard.changeCount == expectedChangeCount else { return false }
         _ = pasteboard.clearContents()
-        var succeeded = pasteboard.setString(string, forType: .string)
-        for (type, representation) in extraRepresentations.sorted(by: { $0.key.rawValue < $1.key.rawValue }) where succeeded {
-            succeeded = pasteboard.setString(representation, forType: type)
-        }
-        // clearContents/setString bump changeCount; capture the new value so
-        // this write (including a failed set after clear) is never mistaken
-        // for external clipboard activity.
+        let succeeded = pasteboard.writeItem(item)
         lastChangeCount = pasteboard.changeCount
         return succeeded
     }
